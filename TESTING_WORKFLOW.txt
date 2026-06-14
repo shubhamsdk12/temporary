@@ -1,0 +1,148 @@
+GenAI Threat Intelligence & Investigation Report Engine
+Testing Workflow Instructions
+
+Project root:
+c:\Projects\boi
+
+1. Prerequisites
+
+- Install Python 3.12+
+- Install Docker Desktop if you want to use containers
+- Have a valid GROQ_API_KEY
+- Have PostgreSQL running if you are not using Docker Compose
+
+2. Create and configure environment
+
+- Copy .env.example to .env
+- Set GROQ_API_KEY
+- Keep these defaults unless you need different values:
+  - GROQ_MODEL=llama-3.3-70b-versatile
+  - GROQ_BASE_URL=https://api.groq.com/openai/v1
+  - DATABASE_URL=postgresql+asyncpg://genai:genai_secret@localhost:5432/threat_intel
+  - APP_ENV=development
+
+3. Start the service
+
+Option A: Docker
+
+- From c:\Projects\boi run:
+  docker-compose up --build
+
+Option B: Local Uvicorn
+
+- Create and activate venv:
+  python -m venv venv
+  venv\Scripts\activate
+- Install dependencies:
+  pip install -r requirements.txt
+- Start the API:
+  uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+4. Confirm the service is up
+
+- Open:
+  http://localhost:8000/health
+- Expected response:
+  {"status":"healthy"}
+- Open Swagger UI:
+  http://localhost:8000/docs
+
+5. Test the core workflow
+
+Use this sample JSON for all analysis endpoints:
+
+{
+  "apk_name": "SBI_Rewards.apk",
+  "package_name": "com.fake.sbi",
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "risk_score": 92,
+  "severity": "CRITICAL",
+  "permissions": ["READ_SMS", "SEND_SMS", "READ_CONTACTS", "BIND_ACCESSIBILITY_SERVICE"],
+  "network_indicators": ["reward-sbi.xyz", "185.123.45.67"],
+  "dynamic_analysis": {
+    "sms_access": true,
+    "clipboard_access": true,
+    "overlay_detected": true,
+    "network_activity": true
+  },
+  "certificate_analysis": {
+    "self_signed": true
+  },
+  "malware_indicators": {
+    "otp_theft": true,
+    "credential_harvesting": true,
+    "accessibility_abuse": true
+  }
+}
+
+Test endpoints in this order:
+
+- POST /executive-summary
+- POST /technical-analysis
+- POST /risk-explanation
+- POST /fraud-impact
+- POST /attack-chain
+- POST /malware-behavior
+- POST /recommendations
+- POST /generate-report
+
+6. Test the full report flow
+
+- Call POST /generate-report with the sample JSON
+- Save the returned report id
+- Fetch the report:
+  GET /report/{id}
+- Download PDF:
+  GET /report/{id}/pdf
+- Download Markdown:
+  GET /report/{id}/markdown
+- Download JSON:
+  GET /report/{id}/json
+
+7. Test the chat assistant
+
+Start a new chat session:
+
+- POST /chat with:
+  - question
+  - analysis_context
+
+Example question:
+
+- Why is this APK dangerous?
+
+Then continue the same session with:
+
+- session_id
+- a new question
+
+Example:
+
+- Can it steal OTPs?
+
+8. What to verify
+
+- Responses stay grounded in the supplied evidence
+- Missing evidence is reported clearly
+- Report generation returns all sections
+- Attack chain includes both text and structured JSON
+- PDF download works
+- Chat answers use only the provided analysis context
+
+9. Automated tests
+
+Run from the project root:
+
+- pytest tests -v
+- pytest tests -v --cov=app --cov-report=term-missing
+
+10. Common issues
+
+- If the API fails to start with `InvalidPasswordError`, your PostgreSQL username/password do not match `DATABASE_URL`
+- For local runs, verify the database user `genai` exists and its password is `genai_secret`, or update `DATABASE_URL` to your real credentials
+- If the API fails to start, check DATABASE_URL and PostgreSQL connectivity
+- If `POST /generate-report` returns 429 errors, Groq rate limits were hit; test individual endpoints first or lower `AI_MAX_TOKENS`
+- The full report call makes several AI requests in one run, so it is more likely to hit Groq token limits than single-module calls
+- If AI calls fail, check GROQ_API_KEY
+- If PDF export fails in Docker, ensure the container built successfully with WeasyPrint dependencies
+- If chat returns validation errors, make sure analysis_context is included for the first message
